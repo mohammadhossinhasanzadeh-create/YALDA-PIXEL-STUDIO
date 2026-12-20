@@ -20,7 +20,6 @@ let drawing = false;
 let startPoint = null;
 let lastPoint = null;
 let savedDrawing = null;
-
 let frames = [];
 let selectedFrame = 0;
 let animationTimer = null;
@@ -153,6 +152,7 @@ function drawLine(a, b, selectedColor) {
     ctx.strokeStyle = selectedColor;
     ctx.lineWidth = brushSize;
     ctx.lineCap = "round";
+
     ctx.beginPath();
     ctx.moveTo(a.x + 0.5, a.y + 0.5);
     ctx.lineTo(b.x + 0.5, b.y + 0.5);
@@ -178,6 +178,7 @@ function drawShape(tool, a, b) {
 
     if (tool === "ellipse") {
         ctx.beginPath();
+
         ctx.ellipse(
             x + w / 2,
             y + h / 2,
@@ -185,6 +186,7 @@ function drawShape(tool, a, b) {
             Math.max(0.5, h / 2),
             0, 0, Math.PI * 2
         );
+
         ctx.stroke();
     }
 
@@ -268,7 +270,6 @@ function beginDrawing(event) {
     event.preventDefault();
 
     const point = getPoint(event);
-
     updateCoordinates(point);
 
     if (currentTool === "text") {
@@ -414,6 +415,7 @@ function resizeDrawing(newWidth, newHeight) {
     const oldCanvas = document.createElement("canvas");
     oldCanvas.width = width;
     oldCanvas.height = height;
+
     oldCanvas.getContext("2d").drawImage(canvas, 0, 0);
 
     width = newWidth;
@@ -470,14 +472,17 @@ function importImage(file, asFrame = false) {
             temp.height = height;
 
             const tempCtx = temp.getContext("2d");
+
             tempCtx.fillStyle = background;
             tempCtx.fillRect(0, 0, width, height);
 
             tempCtx.drawImage(image, 0, 0, width, height);
 
-            frames.push(tempCtx.getImageData(0, 0, width, height));
-            selectedFrame = frames.length - 1;
+            frames.push(
+                tempCtx.getImageData(0, 0, width, height)
+            );
 
+            selectedFrame = frames.length - 1;
             selectFrame(selectedFrame);
         } else {
             saveHistory();
@@ -534,6 +539,7 @@ async function importGif(file) {
         const capture = () => {
             tempCtx.fillStyle = background;
             tempCtx.fillRect(0, 0, width, height);
+
             tempCtx.drawImage(image, 0, 0, width, height);
 
             frames.push(
@@ -544,8 +550,10 @@ async function importGif(file) {
 
             if (captured >= count) {
                 clearInterval(timer);
+
                 selectedFrame = frames.length - 1;
                 selectFrame(selectedFrame);
+
                 URL.revokeObjectURL(url);
                 setStatus("فریم‌های GIF دریافت شدند");
             }
@@ -601,13 +609,18 @@ function getProjectData() {
         height,
         background,
         image: canvas.toDataURL("image/png"),
+
         frames: frames.map(frame => {
             const temp = document.createElement("canvas");
+
             temp.width = width;
             temp.height = height;
+
             temp.getContext("2d").putImageData(frame, 0, 0);
+
             return temp.toDataURL("image/png");
         }),
+
         selectedFrame,
         fps: Number($("fps").value)
     };
@@ -656,6 +669,7 @@ $("openProject").addEventListener("click", () => {
 
 $("projectFile").addEventListener("change", event => {
     const file = event.target.files[0];
+
     if (!file) return;
 
     const reader = new FileReader();
@@ -676,6 +690,7 @@ $("projectFile").addEventListener("change", event => {
 function loadImageFromURL(url) {
     return new Promise((resolve, reject) => {
         const image = new Image();
+
         image.onload = () => resolve(image);
         image.onerror = reject;
         image.src = url;
@@ -721,13 +736,17 @@ async function loadProject(data) {
         const frameImage = await loadImageFromURL(frameURL);
 
         const temp = document.createElement("canvas");
+
         temp.width = width;
         temp.height = height;
 
         const tempCtx = temp.getContext("2d");
+
         tempCtx.drawImage(frameImage, 0, 0, width, height);
 
-        frames.push(tempCtx.getImageData(0, 0, width, height));
+        frames.push(
+            tempCtx.getImageData(0, 0, width, height)
+        );
     }
 
     selectedFrame = 0;
@@ -808,6 +827,7 @@ function renderFrames() {
         }
 
         const thumb = document.createElement("canvas");
+
         thumb.width = width;
         thumb.height = height;
 
@@ -854,6 +874,7 @@ function playAnimation() {
 
     animationTimer = setInterval(() => {
         selectedFrame = index;
+
         setImageData(frames[index]);
         renderFrames();
 
@@ -894,6 +915,8 @@ $("exportJSON").addEventListener("click", () => {
     downloadBlob(blob, "YALDA-PIXELS.json");
 });
 
+/* اتصال به Raspberry Pi Pico */
+
 async function connectPico() {
     if (!("serial" in navigator)) {
         alert(
@@ -912,6 +935,7 @@ async function connectPico() {
         serialWriter = serialPort.writable.getWriter();
 
         $("picoStatus").classList.add("connected");
+
         $("picoStatus").innerHTML =
             '<span class="dot"></span> Pico متصل است';
 
@@ -926,46 +950,63 @@ async function connectPico() {
     }
 }
 
+/* تبدیل تصویر به فرمت OLED MONO_VLSB و ارسال به Pico */
+
 async function sendToPico() {
     if (!serialWriter) {
         alert("ابتدا برد را متصل کنید.");
         return;
     }
 
+    if (width !== 128 || height !== 64) {
+        alert("اندازه بوم برای نمایشگر باید دقیقاً 128×64 باشد.");
+        return;
+    }
+
     try {
-        const image = ctx.getImageData(0, 0, width, height);
+        const image = ctx.getImageData(0, 0, 128, 64);
         const data = image.data;
 
-        const bytesPerRow = Math.ceil(width / 8);
-        const bitmap = new Uint8Array(bytesPerRow * height);
+        const bitmap = new Uint8Array(1024);
 
-        for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
-                const index = (y * width + x) * 4;
+        for (let y = 0; y < 64; y++) {
+            for (let x = 0; x < 128; x++) {
+                const pixelIndex = (y * 128 + x) * 4;
+
+                const red = data[pixelIndex];
+                const green = data[pixelIndex + 1];
+                const blue = data[pixelIndex + 2];
+                const alpha = data[pixelIndex + 3];
 
                 const gray =
-                    data[index] * 0.299 +
-                    data[index + 1] * 0.587 +
-                    data[index + 2] * 0.114;
+                    red * 0.299 +
+                    green * 0.587 +
+                    blue * 0.114;
 
-                if (gray >= 128) {
+                if (gray >= 128 && alpha > 0) {
                     const byteIndex =
-                        y * bytesPerRow + Math.floor(x / 8);
+                        x + Math.floor(y / 8) * 128;
 
-                    bitmap[byteIndex] |= 1 << (7 - (x % 8));
+                    bitmap[byteIndex] |= 1 << (y % 8);
                 }
             }
         }
 
-        const header = new TextEncoder().encode(
-            `YPX1,${width},${height},${bytesPerRow}\n`
+        let hexData = "";
+
+        for (const byte of bitmap) {
+            hexData += byte.toString(16).padStart(2, "0");
+        }
+
+        const message = "FRAME:" + hexData + "\n";
+        const encoder = new TextEncoder();
+
+        await serialWriter.write(
+            encoder.encode(message)
         );
 
-        await serialWriter.write(header);
-        await serialWriter.write(bitmap);
-        await serialWriter.write(new Uint8Array([10]));
+        setStatus("طرح با موفقیت به Pico ارسال شد");
 
-        setStatus("اطلاعات تصویر ارسال شد");
     } catch (error) {
         console.error(error);
         alert("ارسال اطلاعات ناموفق بود: " + error.message);
@@ -988,6 +1029,7 @@ async function disconnectPico() {
     }
 
     $("picoStatus").classList.remove("connected");
+
     $("picoStatus").innerHTML =
         '<span class="dot"></span> Pico متصل نیست';
 

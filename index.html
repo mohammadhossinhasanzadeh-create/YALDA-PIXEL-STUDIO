@@ -1,237 +1,1013 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YALDA PIXEL STUDIO</title>
 
-    <title>YALDA PIXEL STUDIO</title>
+<style>
+*{box-sizing:border-box}
 
-    <link rel="stylesheet" href="style.css">
+body{
+    margin:0;
+    background:#10091e;
+    color:white;
+    font-family:Tahoma,Arial;
+}
+
+header{
+    background:#1b1230;
+    border-bottom:1px solid #51316e;
+    padding:18px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:10px;
+}
+
+.logo{
+    font-size:22px;
+    font-weight:bold;
+}
+
+.logo span{color:#d65cff}
+
+main{
+    max-width:1450px;
+    margin:auto;
+    padding:15px;
+    display:grid;
+    grid-template-columns:240px 1fr 240px;
+    gap:15px;
+}
+
+.panel{
+    background:#1b1230;
+    border:1px solid #42295d;
+    border-radius:14px;
+    padding:14px;
+}
+
+h3{
+    color:#e4a5ff;
+    font-size:15px;
+}
+
+button,input,select{
+    font-family:Tahoma;
+}
+
+button{
+    background:#291b40;
+    color:white;
+    border:1px solid #51316e;
+    border-radius:9px;
+    padding:10px;
+    cursor:pointer;
+}
+
+button:hover{
+    border-color:#d65cff;
+}
+
+button.active{
+    background:#71349b;
+}
+
+input,select{
+    background:#120b20;
+    color:white;
+    border:1px solid #51316e;
+    border-radius:8px;
+    padding:9px;
+    max-width:100%;
+}
+
+input[type=color]{
+    width:100%;
+    height:40px;
+}
+
+input[type=range]{
+    width:100%;
+}
+
+.tools{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:6px;
+}
+
+.tools button{
+    font-size:12px;
+    padding:10px 3px;
+}
+
+.group{
+    margin-bottom:16px;
+}
+
+.label{
+    display:block;
+    color:#c0afd0;
+    font-size:12px;
+    margin-bottom:7px;
+}
+
+.row{
+    display:flex;
+    gap:7px;
+    flex-wrap:wrap;
+}
+
+.row>*{
+    flex:1;
+    min-width:0;
+}
+
+.stage{
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    min-width:0;
+}
+
+.canvaswrap{
+    min-height:350px;
+    display:grid;
+    place-items:center;
+    overflow:auto;
+    padding:15px;
+    border:1px solid #42295d;
+    border-radius:14px;
+    background:#130d20;
+}
+
+#art{
+    width:min(100%,800px);
+    height:auto;
+    background:white;
+    image-rendering:pixelated;
+    touch-action:none;
+}
+
+.frames{
+    display:flex;
+    gap:8px;
+    overflow-x:auto;
+    padding:8px 0;
+}
+
+.frame{
+    flex:0 0 75px;
+    height:60px;
+    background:white;
+    padding:2px;
+    border:2px solid #51316e;
+}
+
+.frame.selected{
+    border-color:#d65cff;
+}
+
+.frame canvas{
+    width:100%;
+    height:100%;
+}
+
+.status{
+    color:#62e8e2;
+    font-size:12px;
+    min-height:18px;
+}
+
+.small{
+    color:#c0afd0;
+    font-size:11px;
+    line-height:1.8;
+}
+
+video{
+    width:100%;
+    margin-top:8px;
+}
+
+@media(max-width:900px){
+    main{
+        grid-template-columns:1fr 1fr;
+    }
+    .stage{
+        grid-column:1/-1;
+        grid-row:1;
+    }
+}
+
+@media(max-width:550px){
+    main{
+        display:flex;
+        flex-direction:column;
+    }
+    .canvaswrap{
+        min-height:280px;
+    }
+}
+</style>
 </head>
 
 <body>
 
-<header class="topbar">
-
-    <div class="brand">
-        <span class="logo">🍉</span>
-        <div>
-            <h1>YALDA PIXEL</h1>
-            <small>STUDIO</small>
-        </div>
+<header>
+    <div>
+        <div class="logo">🍉 YALDA <span>PIXEL STUDIO</span></div>
+        <div class="small">Pixel Design Studio • Raspberry Pi Pico</div>
     </div>
 
-    <div class="top-actions">
-        <button id="undoBtn">↶</button>
-        <button id="redoBtn">↷</button>
-        <button id="saveBtn" class="primary">ذخیره پروژه</button>
+    <div class="row">
+        <button id="undo">↶ برگشت</button>
+        <button id="redo">↷ تکرار</button>
+        <button id="save">ذخیره پروژه</button>
     </div>
-
 </header>
 
+<main>
 
-<main class="app">
+<!-- ابزارهای طراحی -->
 
-    <aside class="sidebar">
+<aside class="panel">
 
-        <h3>ابزار طراحی</h3>
+<h3>🖌️ ابزار طراحی</h3>
 
-        <div class="tools">
+<div class="group">
+<span class="label">ابزارها</span>
 
-            <button class="tool active" data-tool="pen">✏️ قلم</button>
-
-            <button class="tool" data-tool="eraser">🧽 پاک‌کن</button>
-
-            <button class="tool" data-tool="line">📏 خط</button>
-
-            <button class="tool" data-tool="rect">▭ مستطیل</button>
-
-            <button class="tool" data-tool="circle">◯ دایره</button>
-
-            <button class="tool" data-tool="triangle">△ مثلث</button>
-
-            <button class="tool" data-tool="text">T متن</button>
-
-        </div>
-
-        <hr>
-
-        <h3>تنظیمات قلم</h3>
-
-        <label>اندازه قلم</label>
-
-        <input type="range" id="brushSize"
-               min="1" max="40" value="5">
-
-        <label>رنگ</label>
-
-        <input type="color" id="brushColor"
-               value="#ffffff">
-
-        <hr>
-
-        <h3>تصاویر</h3>
-
-        <label class="upload-btn">
-
-            🖼️ انتخاب تصویر
-
-            <input type="file" id="imageInput"
-                   accept="image/*">
-
-        </label>
-
-        <label class="upload-btn">
-
-            🎞️ انتخاب GIF
-
-            <input type="file" id="gifInput"
-                   accept="image/gif">
-
-        </label>
-
-        <button id="grayBtn" class="secondary">
-            ⚫ سیاه و سفید کردن
-        </button>
-
-        <hr>
-
-        <h3>عملیات</h3>
-
-        <button id="clearBtn" class="danger">
-            🗑️ پاک کردن صفحه
-        </button>
-
-        <button id="downloadBtn" class="secondary">
-            📥 خروجی PNG
-        </button>
-
-    </aside>
-
-
-    <section class="workspace">
-
-        <div class="workspace-header">
-
-            <div>
-                <h2>محیط طراحی</h2>
-                <small>Yalda Drawing Workspace</small>
-            </div>
-
-            <div class="resolution">
-                128 × 64 Preview
-            </div>
-
-        </div>
-
-
-        <div class="canvas-container">
-
-            <canvas id="canvas"
-                    width="128"
-                    height="64">
-            </canvas>
-
-        </div>
-
-
-        <div class="canvas-info">
-
-            <span>وضعیت: آماده طراحی</span>
-
-            <span id="coordinates">X: 0 | Y: 0</span>
-
-        </div>
-
-
-        <div class="preview-section">
-
-            <h3>پیش‌نمایش نمایشگر</h3>
-
-            <div class="lcd-frame">
-
-                <canvas id="preview"
-                        width="128"
-                        height="64">
-                </canvas>
-
-            </div>
-
-            <small>
-                این پیش‌نمایش با اندازه 128×64 پیکسل است.
-            </small>
-
-        </div>
-
-    </section>
-
-
-    <aside class="rightbar">
-
-        <h3>کتابخانه پروژه‌ها</h3>
-
-        <p class="muted">
-            نقاشی‌های ذخیره‌شده
-        </p>
-
-        <div id="savedProjects">
-
-            <p class="empty">
-                هنوز پروژه‌ای ذخیره نشده است.
-            </p>
-
-        </div>
-
-        <hr>
-
-        <h3>انیمیشن GIF</h3>
-
-        <div id="gifContainer">
-
-            <p class="empty">
-                هنوز GIF انتخاب نکرده‌ای.
-            </p>
-
-        </div>
-
-        <hr>
-
-        <h3>اتصال سخت‌افزار</h3>
-
-        <div class="connection-card">
-
-            <span class="status-dot"></span>
-
-            <span id="connectionStatus">
-                Pico متصل نیست
-            </span>
-
-        </div>
-
-        <button class="primary" id="connectBtn">
-            اتصال به Raspberry Pi Pico
-        </button>
-
-        <small class="muted">
-            اتصال USB در نسخه بعدی فعال می‌شود.
-        </small>
-
-    </aside>
+<div class="tools" id="tools">
+<button data-tool="pen" class="active">✏️ قلم</button>
+<button data-tool="eraser">پاک‌کن</button>
+<button data-tool="line">خط</button>
+<button data-tool="rect">مستطیل</button>
+<button data-tool="ellipse">دایره</button>
+<button data-tool="triangle">مثلث</button>
+<button data-tool="fill">سطل رنگ</button>
+<button data-tool="picker">قطره‌چکان</button>
+<button data-tool="text">متن</button>
+</div>
+</div>
+
+<div class="group">
+<span class="label">رنگ قلم</span>
+<input type="color" id="color" value="#181020">
+</div>
+
+<div class="group">
+<span class="label">ضخامت قلم: <b id="sizeValue">2</b></span>
+<input type="range" id="size" min="1" max="20" value="2">
+</div>
+
+<div class="group">
+<span class="label">رنگ پس‌زمینه</span>
+<input type="color" id="background" value="#ffffff">
+<button id="applyBg" style="width:100%;margin-top:7px">
+اعمال پس‌زمینه
+</button>
+</div>
+
+<div class="group">
+<span class="label">رزولوشن بوم</span>
+<div class="row">
+<input id="width" type="number" value="128" min="8" max="512">
+<input id="height" type="number" value="64" min="8" max="512">
+</div>
+<button id="resize" style="width:100%;margin-top:7px">
+تغییر اندازه
+</button>
+</div>
+
+<button id="grid" style="width:100%">
+نمایش شبکه
+</button>
+
+</aside>
+
+<!-- فضای طراحی -->
+
+<section class="stage">
+
+<div class="panel row">
+<b>فضای طراحی</b>
+<button id="clear">پاک‌کردن بوم</button>
+<button id="png">خروجی PNG</button>
+</div>
+
+<div class="canvaswrap">
+<canvas id="art" width="128" height="64"></canvas>
+</div>
+
+<div class="panel">
+
+<div class="row">
+<b>🎞️ انیمیشن</b>
+<button id="addFrame">+ ثبت فریم</button>
+<button id="play">▶ پخش</button>
+<button id="stop">■ توقف</button>
+</div>
+
+<div class="frames" id="frames"></div>
+
+<div class="row">
+<span class="label">سرعت FPS</span>
+<input id="fps" type="number" value="5" min="1" max="20">
+</div>
+
+<button id="deleteFrame">حذف فریم انتخاب‌شده</button>
+
+</div>
+
+<div class="status" id="status">آماده طراحی</div>
+
+</section>
+
+<!-- فایل‌ها -->
+
+<aside class="panel">
+
+<h3>📂 فایل‌ها</h3>
+
+<div class="group">
+<button id="openImage" style="width:100%">
+واردکردن عکس
+</button>
+<input id="imageFile" type="file" accept="image/*" hidden>
+</div>
+
+<div class="group">
+<button id="openVideo" style="width:100%">
+واردکردن ویدیو
+</button>
+<input id="videoFile" type="file" accept="video/*" hidden>
+<video id="video" controls hidden></video>
+<button id="capture" style="width:100%;margin-top:7px">
+گرفتن فریم ویدیو
+</button>
+</div>
+
+<div class="group">
+<button id="addText" style="width:100%">
+افزودن متن
+</button>
+</div>
+
+<div class="group">
+<button id="openProject" style="width:100%">
+بازکردن پروژه
+</button>
+<input id="projectFile" type="file" accept=".json" hidden>
+</div>
+
+<hr>
+
+<h3>🖥️ خروجی نمایشگر</h3>
+
+<select id="pixelMode" style="width:100%">
+<option value="mono">سیاه و سفید</option>
+<option value="gray">خاکستری</option>
+</select>
+
+<button id="exportData" style="width:100%;margin-top:8px">
+خروجی داده پیکسلی
+</button>
+
+<div class="small">
+خروجی فعلی داده خام پیکسلی است. فرمت نهایی ارسال به LCD بعد از شناسایی مدل نمایشگر تعیین می‌شود.
+</div>
+
+<hr>
+
+<h3>🔌 اتصال برد</h3>
+
+<button disabled style="width:100%">
+اتصال USB - مرحله بعد
+</button>
+
+<div class="small">
+اتصال واقعی Pico بعد از آماده‌شدن برد و مشخص‌شدن مدل LCD پیاده‌سازی خواهد شد.
+</div>
+
+</aside>
 
 </main>
 
+<script>
+const $=id=>document.getElementById(id);
 
-<footer>
+const canvas=$('art');
+const ctx=canvas.getContext('2d',{willReadFrequently:true});
 
-    <span>🍉 YALDA PIXEL STUDIO</span>
+let tool='pen';
+let drawing=false;
+let start=null;
+let before=null;
+let history=[];
+let future=[];
+let frames=[];
+let selected=-1;
+let timer=null;
+let videoURL=null;
 
-    <span>Made for Yalda 2026</span>
+function status(text){
+    $('status').textContent=text;
+}
 
-</footer>
+function commit(){
+    history.push(ctx.getImageData(0,0,canvas.width,canvas.height));
+    if(history.length>50) history.shift();
+    future=[];
+}
 
+function undo(){
+    if(history.length<2)return;
+    future.push(history.pop());
+    ctx.putImageData(history[history.length-1],0,0);
+    renderFrames();
+}
 
-<script src="script.js"></script>
+function redo(){
+    if(!future.length)return;
+    const image=future.pop();
+    history.push(image);
+    ctx.putImageData(image,0,0);
+    renderFrames();
+}
+
+function init(){
+    ctx.fillStyle=$('background').value;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    history=[];
+    future=[];
+    commit();
+    renderFrames();
+}
+
+function point(e){
+    const r=canvas.getBoundingClientRect();
+
+    return {
+        x:Math.max(0,Math.min(canvas.width-1,
+        Math.floor((e.clientX-r.left)*canvas.width/r.width))),
+
+        y:Math.max(0,Math.min(canvas.height-1,
+        Math.floor((e.clientY-r.top)*canvas.height/r.height)))
+    };
+}
+
+function style(){
+    ctx.strokeStyle=tool==='eraser'?'#ffffff':$('color').value;
+    ctx.lineWidth=Number($('size').value);
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+}
+
+function shape(a,b){
+    ctx.beginPath();
+
+    if(tool==='line'){
+        ctx.moveTo(a.x,a.y);
+        ctx.lineTo(b.x,b.y);
+        ctx.stroke();
+        return;
+    }
+
+    if(tool==='rect'){
+        ctx.rect(a.x,a.y,b.x-a.x,b.y-a.y);
+    }
+
+    if(tool==='ellipse'){
+        ctx.ellipse(
+            (a.x+b.x)/2,
+            (a.y+b.y)/2,
+            Math.max(.5,Math.abs(b.x-a.x)/2),
+            Math.max(.5,Math.abs(b.y-a.y)/2),
+            0,0,Math.PI*2
+        );
+    }
+
+    if(tool==='triangle'){
+        ctx.moveTo((a.x+b.x)/2,a.y);
+        ctx.lineTo(b.x,b.y);
+        ctx.lineTo(a.x,b.y);
+        ctx.closePath();
+    }
+
+    ctx.stroke();
+}
+
+function fill(x,y){
+    const image=ctx.getImageData(0,0,canvas.width,canvas.height);
+    const data=image.data;
+    const w=canvas.width;
+    const h=canvas.height;
+    const index=(y*w+x)*4;
+
+    const target=[
+        data[index],data[index+1],
+        data[index+2],data[index+3]
+    ];
+
+    const hex=$('color').value;
+    const color=[
+        parseInt(hex.slice(1,3),16),
+        parseInt(hex.slice(3,5),16),
+        parseInt(hex.slice(5,7),16),
+        255
+    ];
+
+    const stack=[[x,y]];
+    const visited=new Uint8Array(w*h);
+
+    while(stack.length){
+        const [px,py]=stack.pop();
+
+        if(px<0||py<0||px>=w||py>=h)continue;
+
+        const p=py*w+px;
+        if(visited[p])continue;
+
+        const i=p*4;
+
+        if(
+            Math.abs(data[i]-target[0])+
+            Math.abs(data[i+1]-target[1])+
+            Math.abs(data[i+2]-target[2])+
+            Math.abs(data[i+3]-target[3])>8
+        )continue;
+
+        visited[p]=1;
+
+        data[i]=color[0];
+        data[i+1]=color[1];
+        data[i+2]=color[2];
+        data[i+3]=255;
+
+        stack.push(
+            [px+1,py],[px-1,py],
+            [px,py+1],[px,py-1]
+        );
+    }
+
+    ctx.putImageData(image,0,0);
+}
+
+function addText(){
+    const text=prompt('متن را وارد کن:');
+    if(!text)return;
+
+    const x=Number(prompt('موقعیت X','2'))||0;
+    const y=Number(prompt('موقعیت Y','2'))||0;
+    const size=Number(prompt('اندازه فونت','12'))||12;
+
+    commit();
+
+    ctx.fillStyle=$('color').value;
+    ctx.font=size+'px Tahoma,Arial';
+    ctx.textBaseline='top';
+    ctx.direction='rtl';
+    ctx.fillText(text,x,y);
+
+    renderFrames();
+}
+
+canvas.addEventListener('pointerdown',e=>{
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+
+    const p=point(e);
+
+    if(tool==='picker'){
+        const d=ctx.getImageData(p.x,p.y,1,1).data;
+        $('color').value='#'+[d[0],d[1],d[2]]
+        .map(v=>v.toString(16).padStart(2,'0')).join('');
+        return;
+    }
+
+    if(tool==='text'){
+        addText();
+        return;
+    }
+
+    commit();
+
+    if(tool==='fill'){
+        fill(p.x,p.y);
+        renderFrames();
+        return;
+    }
+
+    drawing=true;
+    start=p;
+    before=ctx.getImageData(0,0,canvas.width,canvas.height);
+
+    style();
+
+    if(tool==='pen'||tool==='eraser'){
+        ctx.beginPath();
+        ctx.moveTo(p.x,p.y);
+        ctx.lineTo(p.x+.01,p.y+.01);
+        ctx.stroke();
+    }
+});
+
+canvas.addEventListener('pointermove',e=>{
+    if(!drawing)return;
+
+    const p=point(e);
+
+    if(tool==='pen'||tool==='eraser'){
+        style();
+        ctx.lineTo(p.x,p.y);
+        ctx.stroke();
+    }else{
+        ctx.putImageData(before,0,0);
+        style();
+        shape(start,p);
+    }
+});
+
+canvas.addEventListener('pointerup',e=>{
+    if(!drawing)return;
+
+    if(['line','rect','ellipse','triangle'].includes(tool)){
+        ctx.putImageData(before,0,0);
+        style();
+        shape(start,point(e));
+    }
+
+    drawing=false;
+    before=null;
+    renderFrames();
+});
+
+canvas.addEventListener('pointercancel',()=>{
+    if(drawing&&before)ctx.putImageData(before,0,0);
+    drawing=false;
+    before=null;
+});
+
+$('tools').onclick=e=>{
+    const b=e.target.closest('[data-tool]');
+    if(!b)return;
+
+    tool=b.dataset.tool;
+
+    document.querySelectorAll('[data-tool]').forEach(x=>{
+        x.classList.toggle('active',x===b);
+    });
+
+    status('ابزار انتخاب شد: '+b.textContent);
+};
+
+$('size').oninput=()=>{
+    $('sizeValue').textContent=$('size').value;
+};
+
+$('undo').onclick=undo;
+$('redo').onclick=redo;
+
+$('resize').onclick=()=>{
+    const w=Math.max(8,Math.min(512,Number($('width').value)||128));
+    const h=Math.max(8,Math.min(512,Number($('height').value)||64));
+
+    const old=document.createElement('canvas');
+    old.width=canvas.width;
+    old.height=canvas.height;
+    old.getContext('2d').drawImage(canvas,0,0);
+
+    canvas.width=w;
+    canvas.height=h;
+
+    ctx.fillStyle=$('background').value;
+    ctx.fillRect(0,0,w,h);
+    ctx.drawImage(old,0,0,w,h);
+
+    history=[];
+    future=[];
+    commit();
+    frames=[];
+    selected=-1;
+    renderFrames();
+
+    status('اندازه بوم تغییر کرد');
+};
+
+$('applyBg').onclick=()=>{
+    commit();
+    ctx.save();
+    ctx.globalCompositeOperation='destination-over';
+    ctx.fillStyle=$('background').value;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.restore();
+    renderFrames();
+};
+
+$('clear').onclick=()=>{
+    if(!confirm('بوم پاک شود؟'))return;
+    commit();
+    ctx.fillStyle=$('background').value;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    renderFrames();
+};
+
+$('grid').onclick=()=>{
+    canvas.style.outline=
+        canvas.style.outline?'':'1px solid #d65cff';
+};
+
+$('png').onclick=()=>{
+    const a=document.createElement('a');
+    a.download='yalda-pixel.png';
+    a.href=canvas.toDataURL('image/png');
+    a.click();
+};
+
+function download(name,data,type){
+    const url=URL.createObjectURL(
+        new Blob([data],{type})
+    );
+
+    const a=document.createElement('a');
+    a.href=url;
+    a.download=name;
+    a.click();
+
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+
+$('save').onclick=()=>{
+    const project={
+        app:'YALDA PIXEL STUDIO',
+        version:1,
+        width:canvas.width,
+        height:canvas.height,
+        background:$('background').value,
+        current:canvas.toDataURL(),
+        frames:frames.map(f=>f.toDataURL())
+    };
+
+    download(
+        'yalda-project.json',
+        JSON.stringify(project),
+        'application/json'
+    );
+
+    status('پروژه ذخیره شد');
+};
+
+$('exportData').onclick=()=>{
+    const image=ctx.getImageData(0,0,canvas.width,canvas.height);
+    let pixels='';
+
+    for(let y=0;y<canvas.height;y++){
+        for(let x=0;x<canvas.width;x++){
+            const i=(y*canvas.width+x)*4;
+            const gray=
+                .299*image.data[i]+
+                .587*image.data[i+1]+
+                .114*image.data[i+2];
+
+            pixels+=gray<128?'1':'0';
+        }
+    }
+
+    const output={
+        format:'YALDA_PIXEL_MONO_V1',
+        width:canvas.width,
+        height:canvas.height,
+        pixels:pixels
+    };
+
+    download(
+        'pico-pixels.json',
+        JSON.stringify(output,null,2),
+        'application/json'
+    );
+};
+
+$('openImage').onclick=()=>$('imageFile').click();
+
+$('imageFile').onchange=e=>{
+    const file=e.target.files[0];
+    if(!file)return;
+
+    const img=new Image();
+
+    img.onload=()=>{
+        commit();
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        renderFrames();
+        URL.revokeObjectURL(img.src);
+        status('عکس وارد شد');
+    };
+
+    img.src=URL.createObjectURL(file);
+    e.target.value='';
+};
+
+$('openVideo').onclick=()=>$('videoFile').click();
+
+$('videoFile').onchange=e=>{
+    const file=e.target.files[0];
+    if(!file)return;
+
+    const video=$('video');
+
+    if(videoURL)URL.revokeObjectURL(videoURL);
+
+    videoURL=URL.createObjectURL(file);
+    video.src=videoURL;
+    video.hidden=false;
+    video.load();
+};
+
+$('capture').onclick=()=>{
+    const video=$('video');
+
+    if(!video.videoWidth){
+        status('ابتدا یک ویدیو باز کن');
+        return;
+    }
+
+    commit();
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
+
+    renderFrames();
+    status('فریم ویدیو وارد شد');
+};
+
+$('addText').onclick=addText;
+
+function saveFrame(){
+    const f=document.createElement('canvas');
+    f.width=canvas.width;
+    f.height=canvas.height;
+    f.getContext('2d').drawImage(canvas,0,0);
+    return f;
+}
+
+function renderFrames(){
+    const box=$('frames');
+    box.replaceChildren();
+
+    frames.forEach((f,i)=>{
+        const b=document.createElement('button');
+        b.className='frame'+(i===selected?' selected':'');
+
+        const mini=document.createElement('canvas');
+        mini.width=75;
+        mini.height=60;
+        mini.getContext('2d').drawImage(f,0,0,75,60);
+
+        b.append(mini);
+        b.onclick=()=>selectFrame(i);
+
+        box.append(b);
+    });
+}
+
+function selectFrame(i){
+    stop();
+    selected=i;
+
+    const f=frames[i];
+
+    canvas.width=f.width;
+    canvas.height=f.height;
+    ctx.drawImage(f,0,0);
+
+    history=[];
+    future=[];
+    commit();
+
+    $('width').value=canvas.width;
+    $('height').value=canvas.height;
+
+    renderFrames();
+}
+
+$('addFrame').onclick=()=>{
+    frames.push(saveFrame());
+    selected=frames.length-1;
+    renderFrames();
+    status('فریم ثبت شد');
+};
+
+$('deleteFrame').onclick=()=>{
+    if(selected<0)return;
+
+    frames.splice(selected,1);
+    selected=-1;
+    renderFrames();
+    status('فریم حذف شد');
+};
+
+function stop(){
+    if(timer)clearInterval(timer);
+    timer=null;
+}
+
+$('play').onclick=()=>{
+    if(!frames.length){
+        status('ابتدا فریم ثبت کن');
+        return;
+    }
+
+    stop();
+
+    let i=0;
+
+    timer=setInterval(()=>{
+        const f=frames[i++%frames.length];
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(f,0,0);
+    },1000/Math.max(1,Math.min(20,Number($('fps').value)||5)));
+};
+
+$('stop').onclick=()=>{
+    stop();
+
+    if(selected>=0){
+        selectFrame(selected);
+    }else{
+        status('پخش متوقف شد');
+    }
+};
+
+$('openProject').onclick=()=>$('projectFile').click();
+
+$('projectFile').onchange=async e=>{
+    const file=e.target.files[0];
+    if(!file)return;
+
+    try{
+        const p=JSON.parse(await file.text());
+
+        if(!p.current)throw Error();
+
+        const img=new Image();
+
+        img.onload=()=>{
+            canvas.width=p.width;
+            canvas.height=p.height;
+            ctx.drawImage(img,0,0,canvas.width,canvas.height);
+
+            $('width').value=canvas.width;
+            $('height').value=canvas.height;
+
+            frames=[];
+            selected=-1;
+
+            history=[];
+            future=[];
+            commit();
+
+            const sources=p.frames||[];
+
+            sources.forEach(src=>{
+                const f=new Image();
+
+                f.onload=()=>{
+                    const fc=document.createElement('canvas');
+                    fc.width=canvas.width;
+                    fc.height=canvas.height;
+                    fc.getContext('2d').drawImage(f,0,0,fc.width,fc.height);
+                    frames.push(fc);
+                    renderFrames();
+                };
+
+                f.src=src;
+            });
+
+            renderFrames();
+            status('پروژه باز شد');
+        };
+
+        img.src=p.current;
+
+    }catch(error){
+        alert('فایل پروژه معتبر نیست');
+    }
+
+    e.target.value='';
+};
+
+window.addEventListener('beforeunload',()=>{
+    stop();
+    if(videoURL)URL.revokeObjectURL(videoURL);
+});
+
+init();
+</script>
 
 </body>
 </html>

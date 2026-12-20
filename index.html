@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>YALDA PIXEL STUDIO</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header class="topbar">
+
+    <div class="brand">
+        <span class="logo">🍉</span>
+        <div>
+            <h1>YALDA PIXEL</h1>
+            <small>STUDIO</small>
+        </div>
+    </div>
+
+    <div class="top-actions">
+        <button id="undoBtn">↶</button>
+        <button id="redoBtn">↷</button>
+        <button id="saveBtn" class="primary">ذخیره پروژه</button>
+    </div>
+
+</header>
+
+
+<main class="app">
+
+    <aside class="sidebar">
+
+        <h3>ابزار طراحی</h3>
+
+        <div class="tools">
+
+            <button class="tool active" data-tool="pen">✏️ قلم</button>
+
+            <button class="tool" data-tool="eraser">🧽 پاک‌کن</button>
+
+            <button class="tool" data-tool="line">📏 خط</button>
+
+            <button class="tool" data-tool="rect">▭ مستطیل</button>
+
+            <button class="tool" data-tool="circle">◯ دایره</button>
+
+            <button class="tool" data-tool="triangle">△ مثلث</button>
+
+            <button class="tool" data-tool="text">T متن</button>
+
+        </div>
+
+        <hr>
+
+        <h3>تنظیمات قلم</h3>
+
+        <label>اندازه قلم</label>
+
+        <input type="range" id="brushSize"
+               min="1" max="40" value="5">
+
+        <label>رنگ</label>
+
+        <input type="color" id="brushColor"
+               value="#ffffff">
+
+        <hr>
+
+        <h3>تصاویر</h3>
+
+        <label class="upload-btn">
+
+            🖼️ انتخاب تصویر
+
+            <input type="file" id="imageInput"
+                   accept="image/*">
+
+        </label>
+
+        <label class="upload-btn">
+
+            🎞️ انتخاب GIF
+
+            <input type="file" id="gifInput"
+                   accept="image/gif">
+
+        </label>
+
+        <button id="grayBtn" class="secondary">
+            ⚫ سیاه و سفید کردن
+        </button>
+
+        <hr>
+
+        <h3>عملیات</h3>
+
+        <button id="clearBtn" class="danger">
+            🗑️ پاک کردن صفحه
+        </button>
+
+        <button id="downloadBtn" class="secondary">
+            📥 خروجی PNG
+        </button>
+
+    </aside>
+
+
+    <section class="workspace">
+
+        <div class="workspace-header">
+
+            <div>
+                <h2>محیط طراحی</h2>
+                <small>Yalda Drawing Workspace</small>
+            </div>
+
+            <div class="resolution">
+                128 × 64 Preview
+            </div>
+
+        </div>
+
+
+        <div class="canvas-container">
+
+            <canvas id="canvas"
+                    width="128"
+                    height="64">
+            </canvas>
+
+        </div>
+
+
+        <div class="canvas-info">
+
+            <span>وضعیت: آماده طراحی</span>
+
+            <span id="coordinates">X: 0 | Y: 0</span>
+
+        </div>
+
+
+        <div class="preview-section">
+
+            <h3>پیش‌نمایش نمایشگر</h3>
+
+            <div class="lcd-frame">
+
+                <canvas id="preview"
+                        width="128"
+                        height="64">
+                </canvas>
+
+            </div>
+
+            <small>
+                این پیش‌نمایش با اندازه 128×64 پیکسل است.
+            </small>
+
+        </div>
+
+    </section>
+
+
+    <aside class="rightbar">
+
+        <h3>کتابخانه پروژه‌ها</h3>
+
+        <p class="muted">
+            نقاشی‌های ذخیره‌شده
+        </p>
+
+        <div id="savedProjects">
+
+            <p class="empty">
+                هنوز پروژه‌ای ذخیره نشده است.
+            </p>
+
+        </div>
+
+        <hr>
+
+        <h3>انیمیشن GIF</h3>
+
+        <div id="gifContainer">
+
+            <p class="empty">
+                هنوز GIF انتخاب نکرده‌ای.
+            </p>
+
+        </div>
+
+        <hr>
+
+        <h3>اتصال سخت‌افزار</h3>
+
+        <div class="connection-card">
+
+            <span class="status-dot"></span>
+
+            <span id="connectionStatus">
+                Pico متصل نیست
+            </span>
+
+        </div>
+
+        <button class="primary" id="connectBtn">
+            اتصال به Raspberry Pi Pico
+        </button>
+
+        <small class="muted">
+            اتصال USB در نسخه بعدی فعال می‌شود.
+        </small>
+
+    </aside>
+
+</main>
+
+
+<footer>
+
+    <span>🍉 YALDA PIXEL STUDIO</span>
+
+    <span>Made for Yalda 2026</span>
+
+</footer>
+
+
+<script src="script.js"></script>
+
+</body>
+</html>

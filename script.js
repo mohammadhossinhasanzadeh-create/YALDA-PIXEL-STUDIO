@@ -2,277 +2,207 @@
 
 const $ = id => document.getElementById(id);
 
-const canvas = $("art");
-const ctx = canvas.getContext("2d", {
-    willReadFrequently: true
-});
+const canvas = $("canvas");
+const ctx = canvas.getContext("2d", { willReadFrequently: true });
 
 const preview = $("preview");
 const previewCtx = preview.getContext("2d");
 
-let tool = "pen";
-let drawing = false;
-let start = null;
-let before = null;
+let width = 128;
+let height = 64;
+let background = "#000000";
+let color = "#ffffff";
+let brushSize = 2;
+let currentTool = "pen";
+let showGrid = true;
 
-let history = [];
-let future = [];
+let drawing = false;
+let startPoint = null;
+let lastPoint = null;
+let savedDrawing = null;
 
 let frames = [];
-let selected = -1;
-
+let selectedFrame = 0;
 let animationTimer = null;
-let videoURL = null;
 
-let backgroundColor = "#000000";
-let gridEnabled = false;
+let history = [];
+let historyIndex = -1;
 
+let serialPort = null;
+let serialWriter = null;
 
-// -------------------------
-// Status
-// -------------------------
+const MAX_HISTORY = 40;
 
-function status(message) {
-    $("status").textContent = message;
+function setStatus(message) {
+    $("status").textContent = "وضعیت: " + message;
 }
 
+function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
 
-// -------------------------
-// Background
-// -------------------------
+    a.href = url;
+    a.download = filename;
+    a.click();
 
-function fillBackground() {
-    ctx.fillStyle = backgroundColor;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-
-$("applyBg").onclick = () => {
-    backgroundColor = $("background").value;
-
-    commit();
-    fillBackground();
-
-    renderAll();
-    status("پس‌زمینه تغییر کرد");
-};
-
-
-// -------------------------
-// Canvas and preview
-// -------------------------
-
-function updateResolution() {
-    $("resolution").textContent =
-        `${canvas.width} × ${canvas.height}`;
-}
-
-function updatePreview() {
-    preview.width = canvas.width;
-    preview.height = canvas.height;
-
-    previewCtx.clearRect(
-        0, 0, preview.width, preview.height
-    );
-
-    const mode = $("pixelMode").value;
-
-    if (mode === "mono") {
-        previewCtx.filter = "grayscale(1) contrast(100)";
-    } else if (mode === "gray") {
-        previewCtx.filter = "grayscale(1)";
-    } else {
-        previewCtx.filter = "none";
-    }
-
-    previewCtx.drawImage(canvas, 0, 0);
-    previewCtx.filter = "none";
-}
-
-function renderAll() {
-    updateResolution();
-    updatePreview();
-    renderFrames();
-}
-
-$("applyMode").onclick = () => {
-    updatePreview();
-    status("حالت نمایشگر اعمال شد");
-};
-
-
-// -------------------------
-// History
-// -------------------------
-
-function snapshot() {
-    return ctx.getImageData(
-        0, 0, canvas.width, canvas.height
-    );
-}
-
-function commit() {
-    history.push(snapshot());
-
-    if (history.length > 40) {
-        history.shift();
-    }
-
-    future = [];
-}
-
-function undo() {
-    if (history.length <= 1) return;
-
-    future.push(history.pop());
-
-    ctx.putImageData(
-        history[history.length - 1], 0, 0
-    );
-
-    renderAll();
-    updateCurrentFrame();
-}
-
-function redo() {
-    if (!future.length) return;
-
-    const image = future.pop();
-
-    history.push(image);
-    ctx.putImageData(image, 0, 0);
-
-    renderAll();
-    updateCurrentFrame();
-}
-
-$("undo").onclick = undo;
-$("redo").onclick = redo;
-
-
-// -------------------------
-// Tool selection
-// -------------------------
-
-$("tools").onclick = event => {
-    const button = event.target.closest("[data-tool]");
-
-    if (!button) return;
-
-    tool = button.dataset.tool;
-
-    document.querySelectorAll("[data-tool]").forEach(b => {
-        b.classList.toggle("active", b === button);
-    });
-
-    status("ابزار انتخاب شد: " + button.textContent);
-};
-
-
-// -------------------------
-// Brush
-// -------------------------
-
-$("size").oninput = () => {
-    $("sizeValue").textContent = $("size").value;
-};
-
-function setBrushStyle() {
-    ctx.strokeStyle =
-        tool === "eraser" ? backgroundColor : $("color").value;
-
-    ctx.fillStyle =
-        tool === "eraser" ? backgroundColor : $("color").value;
-
-    ctx.lineWidth = Number($("size").value);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-}
-
-
-// -------------------------
-// Coordinates
-// -------------------------
 
 function getPoint(event) {
     const rect = canvas.getBoundingClientRect();
 
-    return {
-        x: Math.max(0, Math.min(
-            canvas.width - 1,
-            Math.floor(
-                (event.clientX - rect.left) *
-                canvas.width / rect.width
-            )
-        )),
+    const x = Math.floor(
+        (event.clientX - rect.left) / rect.width * width
+    );
 
-        y: Math.max(0, Math.min(
-            canvas.height - 1,
-            Math.floor(
-                (event.clientY - rect.top) *
-                canvas.height / rect.height
-            )
-        ))
+    const y = Math.floor(
+        (event.clientY - rect.top) / rect.height * height
+    );
+
+    return {
+        x: Math.max(0, Math.min(width - 1, x)),
+        y: Math.max(0, Math.min(height - 1, y))
     };
 }
 
+function getImageData() {
+    return ctx.getImageData(0, 0, width, height);
+}
 
-// -------------------------
-// Drawing shapes
-// -------------------------
+function setImageData(data) {
+    ctx.putImageData(data, 0, 0);
+    updatePreview();
+}
 
-function drawShape(a, b) {
+function saveHistory() {
+    const image = getImageData();
+
+    history = history.slice(0, historyIndex + 1);
+    history.push(image);
+
+    if (history.length > MAX_HISTORY) {
+        history.shift();
+    }
+
+    historyIndex = history.length - 1;
+}
+
+function undo() {
+    if (historyIndex <= 0) return;
+
+    historyIndex--;
+    setImageData(history[historyIndex]);
+    setStatus("بازگشت انجام شد");
+}
+
+function redo() {
+    if (historyIndex >= history.length - 1) return;
+
+    historyIndex++;
+    setImageData(history[historyIndex]);
+    setStatus("انجام دوباره");
+}
+
+function updatePreview() {
+    preview.width = width;
+    preview.height = height;
+
+    previewCtx.clearRect(0, 0, width, height);
+    previewCtx.drawImage(canvas, 0, 0);
+
+    $("resolutionText").textContent =
+        `${width} × ${height} Preview`;
+}
+
+function render() {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+    updatePreview();
+}
+
+function updateCoordinates(point) {
+    $("coordinates").textContent =
+        `X: ${point.x} | Y: ${point.y}`;
+}
+
+function setTool(tool) {
+    currentTool = tool;
+
+    document.querySelectorAll(".tool").forEach(button => {
+        button.classList.toggle(
+            "active",
+            button.dataset.tool === tool
+        );
+    });
+
+    setStatus("ابزار انتخاب شد: " + tool);
+}
+
+function drawDot(point, selectedColor) {
+    ctx.fillStyle = selectedColor;
+    ctx.fillRect(
+        point.x - Math.floor(brushSize / 2),
+        point.y - Math.floor(brushSize / 2),
+        brushSize,
+        brushSize
+    );
+}
+
+function drawLine(a, b, selectedColor) {
+    ctx.strokeStyle = selectedColor;
+    ctx.lineWidth = brushSize;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    setBrushStyle();
-
-    if (tool === "line") {
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-    }
-
-    else if (tool === "rect") {
-        ctx.rect(
-            a.x,
-            a.y,
-            b.x - a.x,
-            b.y - a.y
-        );
-    }
-
-    else if (tool === "ellipse") {
-        ctx.ellipse(
-            (a.x + b.x) / 2,
-            (a.y + b.y) / 2,
-            Math.max(0.5, Math.abs(b.x - a.x) / 2),
-            Math.max(0.5, Math.abs(b.y - a.y) / 2),
-            0,
-            0,
-            Math.PI * 2
-        );
-    }
-
-    else if (tool === "triangle") {
-        ctx.moveTo((a.x + b.x) / 2, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.lineTo(a.x, b.y);
-        ctx.closePath();
-    }
-
+    ctx.moveTo(a.x + 0.5, a.y + 0.5);
+    ctx.lineTo(b.x + 0.5, b.y + 0.5);
     ctx.stroke();
 }
 
+function drawShape(tool, a, b) {
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    const w = Math.abs(b.x - a.x);
+    const h = Math.abs(b.y - a.y);
 
-// -------------------------
-// Flood fill
-// -------------------------
+    ctx.strokeStyle = color;
+    ctx.lineWidth = brushSize;
 
-function floodFill(x, y) {
-    const image = snapshot();
+    if (tool === "line") {
+        drawLine(a, b, color);
+    }
+
+    if (tool === "rect") {
+        ctx.strokeRect(x, y, w, h);
+    }
+
+    if (tool === "ellipse") {
+        ctx.beginPath();
+        ctx.ellipse(
+            x + w / 2,
+            y + h / 2,
+            Math.max(0.5, w / 2),
+            Math.max(0.5, h / 2),
+            0, 0, Math.PI * 2
+        );
+        ctx.stroke();
+    }
+
+    if (tool === "triangle") {
+        ctx.beginPath();
+        ctx.moveTo(x + w / 2, y);
+        ctx.lineTo(x + w, y + h);
+        ctx.lineTo(x, y + h);
+        ctx.closePath();
+        ctx.stroke();
+    }
+}
+
+function floodFill(startX, startY, fillColor) {
+    const image = getImageData();
     const data = image.data;
 
-    const w = canvas.width;
-    const h = canvas.height;
-
-    const startIndex = (y * w + x) * 4;
+    const startIndex = (startY * width + startX) * 4;
 
     const target = [
         data[startIndex],
@@ -281,520 +211,655 @@ function floodFill(x, y) {
         data[startIndex + 3]
     ];
 
-    const hex = $("color").value;
-
-    const color = [
-        parseInt(hex.slice(1, 3), 16),
-        parseInt(hex.slice(3, 5), 16),
-        parseInt(hex.slice(5, 7), 16),
-        255
-    ];
-
-    if (target.every((v, i) => v === color[i])) return;
-
-    const visited = new Uint8Array(w * h);
-    const stack = [[x, y]];
-
-    while (stack.length) {
-        const [px, py] = stack.pop();
-
-        if (px < 0 || py < 0 || px >= w || py >= h) {
-            continue;
-        }
-
-        const p = py * w + px;
-
-        if (visited[p]) continue;
-
-        const i = p * 4;
-
-        if (
-            data[i] !== target[0] ||
-            data[i + 1] !== target[1] ||
-            data[i + 2] !== target[2] ||
-            data[i + 3] !== target[3]
-        ) {
-            continue;
-        }
-
-        visited[p] = 1;
-
-        data[i] = color[0];
-        data[i + 1] = color[1];
-        data[i + 2] = color[2];
-        data[i + 3] = 255;
-
-        stack.push(
-            [px + 1, py],
-            [px - 1, py],
-            [px, py + 1],
-            [px, py - 1]
-        );
-    }
-
-    ctx.putImageData(image, 0, 0);
-}
-
-
-// -------------------------
-// Text
-// -------------------------
-
-function addText(x = null, y = null) {
-    const text = prompt("متن فارسی یا انگلیسی را وارد کن:");
-
-    if (!text) return;
-
-    const px = x === null
-        ? Number(prompt("موقعیت X", "2")) || 0
-        : x;
-
-    const py = y === null
-        ? Number(prompt("موقعیت Y", "2")) || 0
-        : y;
-
-    const size = Math.max(
-        5,
-        Number(prompt("اندازه متن", "12")) || 12
+    const parsed = fillColor.match(/\w\w/g).map(v =>
+        parseInt(v, 16)
     );
-
-    commit();
-
-    ctx.save();
-
-    ctx.fillStyle = $("color").value;
-    ctx.font = `${size}px Tahoma, Arial`;
-    ctx.textBaseline = "top";
-    ctx.direction = "rtl";
-
-    ctx.fillText(text, px, py);
-
-    ctx.restore();
-
-    renderAll();
-    updateCurrentFrame();
-
-    status("متن اضافه شد");
-}
-
-$("addText").onclick = () => addText();
-
-
-// -------------------------
-// Pointer drawing
-// -------------------------
-
-canvas.addEventListener("pointerdown", event => {
-    event.preventDefault();
-
-    const p = getPoint(event);
-
-    if (tool === "picker") {
-        const pixel = ctx.getImageData(
-            p.x, p.y, 1, 1
-        ).data;
-
-        $("color").value =
-            "#" + [pixel[0], pixel[1], pixel[2]]
-                .map(v => v.toString(16).padStart(2, "0"))
-                .join("");
-
-        return;
-    }
-
-    if (tool === "text") {
-        addText(p.x, p.y);
-        return;
-    }
-
-    if (tool === "fill") {
-        commit();
-        floodFill(p.x, p.y);
-        renderAll();
-        updateCurrentFrame();
-        return;
-    }
-
-    drawing = true;
-    start = p;
-
-    before = snapshot();
-
-    commit();
-
-    canvas.setPointerCapture(event.pointerId);
-
-    if (tool === "pen" || tool === "eraser") {
-        setBrushStyle();
-
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x + 0.01, p.y + 0.01);
-        ctx.stroke();
-    }
-});
-
-
-canvas.addEventListener("pointermove", event => {
-    if (!drawing) return;
-
-    event.preventDefault();
-
-    const p = getPoint(event);
-
-    if (tool === "pen" || tool === "eraser") {
-        setBrushStyle();
-
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
-    }
-
-    else {
-        ctx.putImageData(before, 0, 0);
-        drawShape(start, p);
-    }
-
-    updatePreview();
-});
-
-
-function finishDrawing(event) {
-    if (!drawing) return;
-
-    const p = getPoint(event);
-
-    if (tool !== "pen" && tool !== "eraser") {
-        ctx.putImageData(before, 0, 0);
-        drawShape(start, p);
-    }
-
-    drawing = false;
-    before = null;
-
-    renderAll();
-    updateCurrentFrame();
-}
-
-canvas.addEventListener("pointerup", finishDrawing);
-
-canvas.addEventListener("pointercancel", () => {
-    if (drawing && before) {
-        ctx.putImageData(before, 0, 0);
-    }
-
-    drawing = false;
-    before = null;
-
-    renderAll();
-});
-
-
-// -------------------------
-// Resize
-// -------------------------
-
-$("resize").onclick = () => {
-    const w = Number($("width").value);
-    const h = Number($("height").value);
 
     if (
-        !Number.isInteger(w) ||
-        !Number.isInteger(h) ||
-        w < 8 || h < 8 ||
-        w > 512 || h > 512
-    ) {
-        alert("اندازه باید بین 8 تا 512 باشد.");
+        target[0] === parsed[0] &&
+        target[1] === parsed[1] &&
+        target[2] === parsed[2] &&
+        target[3] === 255
+    ) return;
+
+    const stack = [[startX, startY]];
+    const visited = new Uint8Array(width * height);
+
+    while (stack.length) {
+        const [x, y] = stack.pop();
+
+        if (x < 0 || y < 0 || x >= width || y >= height) {
+            continue;
+        }
+
+        const pixel = y * width + x;
+
+        if (visited[pixel]) continue;
+        visited[pixel] = 1;
+
+        const index = pixel * 4;
+
+        if (
+            data[index] !== target[0] ||
+            data[index + 1] !== target[1] ||
+            data[index + 2] !== target[2] ||
+            data[index + 3] !== target[3]
+        ) continue;
+
+        data[index] = parsed[0];
+        data[index + 1] = parsed[1];
+        data[index + 2] = parsed[2];
+        data[index + 3] = 255;
+
+        stack.push(
+            [x + 1, y],
+            [x - 1, y],
+            [x, y + 1],
+            [x, y - 1]
+        );
+    }
+
+    setImageData(image);
+}
+
+function beginDrawing(event) {
+    if (event.button !== undefined && event.button !== 0) return;
+
+    event.preventDefault();
+
+    const point = getPoint(event);
+
+    updateCoordinates(point);
+
+    if (currentTool === "text") {
+        const text = prompt("متن مورد نظر را وارد کنید:");
+        if (!text) return;
+
+        saveHistory();
+
+        ctx.fillStyle = color;
+        ctx.font = `${Math.max(8, brushSize * 6)}px Tahoma`;
+        ctx.textBaseline = "top";
+        ctx.direction = "rtl";
+        ctx.fillText(text, point.x, point.y);
+
+        updatePreview();
         return;
     }
 
-    const old = document.createElement("canvas");
-    old.width = canvas.width;
-    old.height = canvas.height;
+    if (currentTool === "picker") {
+        const pixel = ctx.getImageData(
+            point.x, point.y, 1, 1
+        ).data;
 
-    old.getContext("2d").drawImage(canvas, 0, 0);
+        color = "#" + [pixel[0], pixel[1], pixel[2]]
+            .map(v => v.toString(16).padStart(2, "0"))
+            .join("");
 
-    canvas.width = w;
-    canvas.height = h;
+        $("brushColor").value = color;
+        return;
+    }
 
-    fillBackground();
-    ctx.drawImage(old, 0, 0, w, h);
+    if (currentTool === "fill") {
+        saveHistory();
+        floodFill(point.x, point.y, color);
+        return;
+    }
+
+    saveHistory();
+
+    drawing = true;
+    startPoint = point;
+    lastPoint = point;
+
+    savedDrawing = getImageData();
+
+    if (currentTool === "pen" || currentTool === "eraser") {
+        drawDot(
+            point,
+            currentTool === "eraser" ? background : color
+        );
+    }
+
+    canvas.setPointerCapture?.(event.pointerId);
+    updatePreview();
+}
+
+function moveDrawing(event) {
+    const point = getPoint(event);
+
+    updateCoordinates(point);
+
+    if (!drawing) return;
+
+    if (currentTool === "pen" || currentTool === "eraser") {
+        drawLine(
+            lastPoint,
+            point,
+            currentTool === "eraser" ? background : color
+        );
+
+        lastPoint = point;
+        updatePreview();
+        return;
+    }
+
+    if (
+        ["line", "rect", "ellipse", "triangle"].includes(currentTool)
+    ) {
+        setImageData(savedDrawing);
+        drawShape(currentTool, startPoint, point);
+        updatePreview();
+    }
+}
+
+function endDrawing() {
+    if (!drawing) return;
+
+    drawing = false;
+    updatePreview();
+}
+
+canvas.addEventListener("pointerdown", beginDrawing);
+canvas.addEventListener("pointermove", moveDrawing);
+canvas.addEventListener("pointerup", endDrawing);
+canvas.addEventListener("pointercancel", endDrawing);
+canvas.addEventListener("pointerleave", endDrawing);
+
+$("tools").addEventListener("click", event => {
+    const button = event.target.closest("[data-tool]");
+    if (button) setTool(button.dataset.tool);
+});
+
+$("brushSize").addEventListener("input", event => {
+    brushSize = Number(event.target.value);
+    $("sizeValue").textContent = brushSize;
+});
+
+$("brushColor").addEventListener("input", event => {
+    color = event.target.value;
+});
+
+$("backgroundColor").addEventListener("input", event => {
+    background = event.target.value;
+});
+
+$("applyBackground").addEventListener("click", () => {
+    saveHistory();
+    render();
+    setStatus("پس‌زمینه تغییر کرد");
+});
+
+$("clearCanvas").addEventListener("click", () => {
+    if (!confirm("تمام نقاشی پاک شود؟")) return;
+
+    saveHistory();
+    render();
+    setStatus("صفحه پاک شد");
+});
+
+$("undo").addEventListener("click", undo);
+$("redo").addEventListener("click", redo);
+
+$("toggleGrid").addEventListener("click", () => {
+    showGrid = !showGrid;
+    canvas.classList.toggle("grid-hidden", !showGrid);
+    setStatus(showGrid ? "شبکه فعال شد" : "شبکه مخفی شد");
+});
+
+function resizeDrawing(newWidth, newHeight) {
+    newWidth = Math.max(8, Math.min(512, newWidth));
+    newHeight = Math.max(8, Math.min(512, newHeight));
+
+    const oldCanvas = document.createElement("canvas");
+    oldCanvas.width = width;
+    oldCanvas.height = height;
+    oldCanvas.getContext("2d").drawImage(canvas, 0, 0);
+
+    width = newWidth;
+    height = newHeight;
+
+    canvas.width = width;
+    canvas.height = height;
+
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.drawImage(oldCanvas, 0, 0, width, height);
 
     history = [];
-    future = [];
-    commit();
+    historyIndex = -1;
+    saveHistory();
 
-    frames = [];
-    selected = -1;
+    updatePreview();
+    renderFrames();
+}
 
-    updateCurrentFrame();
-    renderAll();
+$("resizeCanvas").addEventListener("click", () => {
+    const newWidth = Number($("canvasWidth").value);
+    const newHeight = Number($("canvasHeight").value);
 
-    status("اندازه بوم تغییر کرد");
-};
-
-
-// -------------------------
-// Clear canvas
-// -------------------------
-
-$("clear").onclick = () => {
-    if (!confirm("بوم پاک شود؟")) return;
-
-    commit();
-    fillBackground();
-
-    renderAll();
-    updateCurrentFrame();
-};
-
-
-// -------------------------
-// Grid
-// -------------------------
-
-$("grid").onchange = event => {
-    gridEnabled = event.target.checked;
-
-    $("canvasArea").classList.toggle(
-        "no-grid",
-        !gridEnabled
-    );
-};
-
-
-// -------------------------
-// PNG export
-// -------------------------
-
-$("exportPNG").onclick = () => {
-    const link = document.createElement("a");
-
-    link.download = "yalda-pixel.png";
-    link.href = canvas.toDataURL("image/png");
-
-    link.click();
-};
-
-
-// -------------------------
-// Image import
-// -------------------------
-
-$("openImage").onclick = () => {
-    $("imageFile").click();
-};
-
-$("imageFile").onchange = event => {
-    const file = event.target.files[0];
-
-    if (!file) return;
-
-    const img = new Image();
-
-    img.onload = () => {
-        commit();
-
-        fillBackground();
-
-        const scale = Math.min(
-            canvas.width / img.width,
-            canvas.height / img.height
-        );
-
-        const w = img.width * scale;
-        const h = img.height * scale;
-
-        ctx.drawImage(
-            img,
-            (canvas.width - w) / 2,
-            (canvas.height - h) / 2,
-            w,
-            h
-        );
-
-        URL.revokeObjectURL(img.src);
-
-        renderAll();
-        updateCurrentFrame();
-
-        status("عکس وارد شد");
-    };
-
-    img.src = URL.createObjectURL(file);
-
-    event.target.value = "";
-};
-
-
-// -------------------------
-// Video import
-// -------------------------
-
-$("openVideo").onclick = () => {
-    $("videoFile").click();
-};
-
-$("videoFile").onchange = event => {
-    const file = event.target.files[0];
-
-    if (!file) return;
-
-    const video = $("video");
-
-    if (videoURL) {
-        URL.revokeObjectURL(videoURL);
-    }
-
-    videoURL = URL.createObjectURL(file);
-
-    video.src = videoURL;
-    video.hidden = false;
-    video.load();
-};
-
-$("capture").onclick = () => {
-    const video = $("video");
-
-    if (!video.videoWidth) {
-        status("ابتدا یک ویدیو انتخاب کن");
+    if (
+        !Number.isFinite(newWidth) ||
+        !Number.isFinite(newHeight) ||
+        newWidth < 8 ||
+        newHeight < 8 ||
+        newWidth > 512 ||
+        newHeight > 512
+    ) {
+        alert("اندازه بوم باید بین 8 تا 512 باشد.");
         return;
     }
 
-    commit();
-    fillBackground();
+    if (!confirm("اندازه بوم تغییر کند؟")) return;
 
-    const scale = Math.min(
-        canvas.width / video.videoWidth,
-        canvas.height / video.videoHeight
-    );
+    resizeDrawing(newWidth, newHeight);
+    setStatus("اندازه بوم تغییر کرد");
+});
 
-    const w = video.videoWidth * scale;
-    const h = video.videoHeight * scale;
+function importImage(file, asFrame = false) {
+    if (!file) return;
 
-    ctx.drawImage(
-        video,
-        (canvas.width - w) / 2,
-        (canvas.height - h) / 2,
-        w,
-        h
-    );
+    const url = URL.createObjectURL(file);
+    const image = new Image();
 
-    renderAll();
-    updateCurrentFrame();
+    image.onload = () => {
+        if (asFrame) {
+            const temp = document.createElement("canvas");
+            temp.width = width;
+            temp.height = height;
 
-    status("فریم ویدیو ثبت شد");
-};
+            const tempCtx = temp.getContext("2d");
+            tempCtx.fillStyle = background;
+            tempCtx.fillRect(0, 0, width, height);
 
+            tempCtx.drawImage(image, 0, 0, width, height);
 
-// -------------------------
-// Frames
-// -------------------------
+            frames.push(tempCtx.getImageData(0, 0, width, height));
+            selectedFrame = frames.length - 1;
 
-function saveFrame() {
-    const f = document.createElement("canvas");
+            selectFrame(selectedFrame);
+        } else {
+            saveHistory();
 
-    f.width = canvas.width;
-    f.height = canvas.height;
+            ctx.drawImage(image, 0, 0, width, height);
+            updatePreview();
+        }
 
-    f.getContext("2d").drawImage(canvas, 0, 0);
+        URL.revokeObjectURL(url);
+        setStatus("تصویر وارد شد");
+    };
 
-    return f;
+    image.onerror = () => {
+        URL.revokeObjectURL(url);
+        alert("خواندن تصویر ناموفق بود.");
+    };
+
+    image.src = url;
 }
 
-function updateCurrentFrame() {
-    if (selected < 0 || !frames[selected]) return;
+$("imageFile").addEventListener("change", event => {
+    importImage(event.target.files[0], false);
+    event.target.value = "";
+});
 
-    frames[selected] = saveFrame();
+$("gifFile").addEventListener("change", event => {
+    const file = event.target.files[0];
+
+    if (!file) return;
+
+    importGif(file);
+    event.target.value = "";
+});
+
+async function importGif(file) {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+
+    image.onload = async () => {
+        stopAnimation();
+
+        const temp = document.createElement("canvas");
+        temp.width = width;
+        temp.height = height;
+
+        const tempCtx = temp.getContext("2d");
+
+        const duration = 1000;
+        const interval = 100;
+        const count = Math.max(1, Math.min(30, duration / interval));
+
+        let captured = 0;
+
+        const capture = () => {
+            tempCtx.fillStyle = background;
+            tempCtx.fillRect(0, 0, width, height);
+            tempCtx.drawImage(image, 0, 0, width, height);
+
+            frames.push(
+                tempCtx.getImageData(0, 0, width, height)
+            );
+
+            captured++;
+
+            if (captured >= count) {
+                clearInterval(timer);
+                selectedFrame = frames.length - 1;
+                selectFrame(selectedFrame);
+                URL.revokeObjectURL(url);
+                setStatus("فریم‌های GIF دریافت شدند");
+            }
+        };
+
+        capture();
+
+        const timer = setInterval(capture, interval);
+    };
+
+    image.onerror = () => {
+        URL.revokeObjectURL(url);
+        alert("فایل GIF قابل خواندن نیست.");
+    };
+
+    image.src = url;
 }
 
-function renderFrames() {
-    const box = $("frames");
+$("grayscale").addEventListener("click", () => {
+    saveHistory();
 
-    box.replaceChildren();
+    const image = getImageData();
+    const data = image.data;
 
-    frames.forEach((frame, index) => {
-        const button = document.createElement("button");
+    for (let i = 0; i < data.length; i += 4) {
+        const gray = Math.round(
+            data[i] * 0.299 +
+            data[i + 1] * 0.587 +
+            data[i + 2] * 0.114
+        );
 
-        button.className =
-            "frame" + (index === selected ? " selected" : "");
+        const mono = gray >= 128 ? 255 : 0;
 
-        const mini = document.createElement("canvas");
+        data[i] = mono;
+        data[i + 1] = mono;
+        data[i + 2] = mono;
+    }
 
-        mini.width = frame.width;
-        mini.height = frame.height;
+    setImageData(image);
+    setStatus("تصویر سیاه و سفید شد");
+});
 
-        mini.getContext("2d").drawImage(frame, 0, 0);
+$("exportPNG").addEventListener("click", () => {
+    canvas.toBlob(blob => {
+        if (blob) downloadBlob(blob, "YALDA-PIXEL.png");
+    }, "image/png");
+});
 
-        button.appendChild(mini);
+function getProjectData() {
+    return {
+        name: "YALDA PIXEL STUDIO",
+        width,
+        height,
+        background,
+        image: canvas.toDataURL("image/png"),
+        frames: frames.map(frame => {
+            const temp = document.createElement("canvas");
+            temp.width = width;
+            temp.height = height;
+            temp.getContext("2d").putImageData(frame, 0, 0);
+            return temp.toDataURL("image/png");
+        }),
+        selectedFrame,
+        fps: Number($("fps").value)
+    };
+}
 
-        button.onclick = () => selectFrame(index);
+function saveProjectFile() {
+    const data = getProjectData();
 
-        box.appendChild(button);
+    const blob = new Blob(
+        [JSON.stringify(data, null, 2)],
+        { type: "application/json" }
+    );
+
+    downloadBlob(blob, "YALDA-PROJECT.json");
+}
+
+$("saveProject").addEventListener("click", () => {
+    saveProjectFile();
+
+    try {
+        const projects = JSON.parse(
+            localStorage.getItem("yaldaProjects") || "[]"
+        );
+
+        projects.push({
+            date: new Date().toLocaleString("fa-IR"),
+            data: getProjectData()
+        });
+
+        localStorage.setItem(
+            "yaldaProjects",
+            JSON.stringify(projects.slice(-10))
+        );
+
+        renderProjects();
+    } catch (error) {
+        console.warn("Local project storage unavailable:", error);
+    }
+
+    setStatus("پروژه ذخیره شد");
+});
+
+$("openProject").addEventListener("click", () => {
+    $("projectFile").click();
+});
+
+$("projectFile").addEventListener("change", event => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+        try {
+            const data = JSON.parse(reader.result);
+            loadProject(data);
+        } catch {
+            alert("فایل پروژه معتبر نیست.");
+        }
+    };
+
+    reader.readAsText(file);
+    event.target.value = "";
+});
+
+function loadImageFromURL(url) {
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = url;
     });
 }
 
-function selectFrame(index) {
+async function loadProject(data) {
+    if (
+        !data ||
+        !Number.isInteger(data.width) ||
+        !Number.isInteger(data.height) ||
+        data.width < 8 ||
+        data.height < 8 ||
+        data.width > 512 ||
+        data.height > 512 ||
+        !data.image
+    ) {
+        alert("اطلاعات پروژه صحیح نیست.");
+        return;
+    }
+
     stopAnimation();
 
-    if (index < 0 || index >= frames.length) return;
+    width = data.width;
+    height = data.height;
+    background = data.background || "#000000";
 
-    updateCurrentFrame();
+    $("canvasWidth").value = width;
+    $("canvasHeight").value = height;
+    $("backgroundColor").value = background;
 
-    selected = index;
+    canvas.width = width;
+    canvas.height = height;
 
-    const frame = frames[index];
+    const image = await loadImageFromURL(data.image);
 
-    canvas.width = frame.width;
-    canvas.height = frame.height;
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(image, 0, 0, width, height);
 
-    ctx.drawImage(frame, 0, 0);
+    frames = [];
 
-    $("width").value = canvas.width;
-    $("height").value = canvas.height;
+    for (const frameURL of (data.frames || [])) {
+        const frameImage = await loadImageFromURL(frameURL);
+
+        const temp = document.createElement("canvas");
+        temp.width = width;
+        temp.height = height;
+
+        const tempCtx = temp.getContext("2d");
+        tempCtx.drawImage(frameImage, 0, 0, width, height);
+
+        frames.push(tempCtx.getImageData(0, 0, width, height));
+    }
+
+    selectedFrame = 0;
+
+    $("fps").value = data.fps || 5;
 
     history = [];
-    future = [];
-    commit();
+    historyIndex = -1;
+    saveHistory();
 
-    renderAll();
-}
-
-$("addFrame").onclick = () => {
-    updateCurrentFrame();
-
-    frames.push(saveFrame());
-
-    selected = frames.length - 1;
-
+    updatePreview();
     renderFrames();
 
-    status("فریم جدید ثبت شد");
-};
+    setStatus("پروژه باز شد");
+}
 
-$("deleteFrame").onclick = () => {
-    if (selected < 0) {
-        status("فریمی انتخاب نشده است");
+function renderProjects() {
+    const container = $("projectsList");
+    container.innerHTML = "";
+
+    try {
+        const projects = JSON.parse(
+            localStorage.getItem("yaldaProjects") || "[]"
+        );
+
+        if (!projects.length) {
+            container.textContent = "هنوز پروژه‌ای ذخیره نشده است.";
+            return;
+        }
+
+        projects.slice().reverse().forEach((project, index) => {
+            const button = document.createElement("button");
+
+            button.className = "full";
+            button.textContent = "پروژه " + (projects.length - index);
+
+            button.addEventListener("click", () => {
+                loadProject(project.data);
+            });
+
+            container.appendChild(button);
+        });
+    } catch {
+        container.textContent = "کتابخانه در دسترس نیست.";
+    }
+}
+
+function addFrame() {
+    stopAnimation();
+
+    frames.push(getImageData());
+    selectedFrame = frames.length - 1;
+
+    renderFrames();
+    setStatus("فریم جدید ساخته شد");
+}
+
+function selectFrame(index) {
+    if (index < 0 || index >= frames.length) return;
+
+    stopAnimation();
+
+    selectedFrame = index;
+    setImageData(frames[index]);
+    renderFrames();
+}
+
+function renderFrames() {
+    const container = $("framesList");
+    container.innerHTML = "";
+
+    frames.forEach((frame, index) => {
+        const item = document.createElement("div");
+        item.className = "frame-item";
+
+        if (index === selectedFrame) {
+            item.classList.add("active");
+        }
+
+        const thumb = document.createElement("canvas");
+        thumb.width = width;
+        thumb.height = height;
+
+        thumb.getContext("2d").putImageData(frame, 0, 0);
+
+        const label = document.createElement("small");
+        label.textContent = "فریم " + (index + 1);
+
+        item.append(thumb, label);
+
+        item.addEventListener("click", () => {
+            selectFrame(index);
+        });
+
+        container.appendChild(item);
+    });
+
+    $("frameStatus").textContent = frames.length
+        ? `${frames.length} فریم ثبت شده است.`
+        : "هنوز فریمی ثبت نشده است.";
+}
+
+function updateCurrentFrame() {
+    if (frames.length && selectedFrame < frames.length) {
+        frames[selectedFrame] = getImageData();
+        renderFrames();
+    }
+}
+
+function playAnimation() {
+    if (frames.length < 2) {
+        alert("برای پخش انیمیشن حداقل دو فریم لازم است.");
         return;
     }
 
-    if (frames.length <= 1) {
-        status("حداقل یک فریم لازم است");
-        return;
-    }
+    stopAnimation();
 
-    frames.splice(selected, 1);
+    let index = 0;
 
-    selected = Math.min(selected, frames.length - 1);
+    const fps = Math.max(
+        1,
+        Math.min(30, Number($("fps").value) || 5)
+    );
 
-    selectFrame(selected);
+    animationTimer = setInterval(() => {
+        selectedFrame = index;
+        setImageData(frames[index]);
+        renderFrames();
 
-    status("فریم حذف شد");
-};
-
-
-// -------------------------
-// Animation playback
-// -------------------------
+        index = (index + 1) % frames.length;
+    }, 1000 / fps);
+}
 
 function stopAnimation() {
     if (animationTimer !== null) {
@@ -803,337 +868,164 @@ function stopAnimation() {
     }
 }
 
-$("play").onclick = () => {
-    if (!frames.length) {
-        status("ابتدا فریم ثبت کن");
+$("addFrame").addEventListener("click", addFrame);
+$("playAnimation").addEventListener("click", playAnimation);
+
+$("stopAnimation").addEventListener("click", () => {
+    stopAnimation();
+    setStatus("انیمیشن متوقف شد");
+});
+
+$("exportJSON").addEventListener("click", () => {
+    const pixels = ctx.getImageData(0, 0, width, height);
+
+    const data = {
+        width,
+        height,
+        format: "RGBA",
+        pixels: Array.from(pixels.data)
+    };
+
+    const blob = new Blob(
+        [JSON.stringify(data)],
+        { type: "application/json" }
+    );
+
+    downloadBlob(blob, "YALDA-PIXELS.json");
+});
+
+async function connectPico() {
+    if (!("serial" in navigator)) {
+        alert(
+            "مرورگر شما Web Serial را پشتیبانی نمی‌کند. از Chrome یا Edge به‌روز استفاده کنید."
+        );
         return;
     }
 
-    updateCurrentFrame();
-    stopAnimation();
+    try {
+        serialPort = await navigator.serial.requestPort();
 
-    let index = selected >= 0 ? selected : 0;
+        await serialPort.open({
+            baudRate: 115200
+        });
 
-    const fps = Math.max(
-        1,
-        Math.min(30, Number($("fps").value) || 6)
-    );
+        serialWriter = serialPort.writable.getWriter();
 
-    function showNextFrame() {
-        const frame = frames[index];
+        $("picoStatus").classList.add("connected");
+        $("picoStatus").innerHTML =
+            '<span class="dot"></span> Pico متصل است';
 
-        canvas.width = frame.width;
-        canvas.height = frame.height;
+        $("connectPico").disabled = true;
+        $("sendPico").disabled = false;
+        $("disconnectPico").disabled = false;
 
-        ctx.drawImage(frame, 0, 0);
-
-        updatePreview();
-
-        index = (index + 1) % frames.length;
+        setStatus("Pico متصل شد");
+    } catch (error) {
+        console.error(error);
+        alert("اتصال برقرار نشد: " + error.message);
     }
-
-    showNextFrame();
-
-    animationTimer = setInterval(
-        showNextFrame,
-        1000 / fps
-    );
-
-    status("انیمیشن در حال پخش است");
-};
-
-$("stop").onclick = () => {
-    stopAnimation();
-
-    if (selected >= 0) {
-        selectFrame(selected);
-    }
-
-    status("انیمیشن متوقف شد");
-};
-
-
-// -------------------------
-// Project export
-// -------------------------
-
-function downloadFile(filename, content, type) {
-    const blob = new Blob(
-        [content],
-        { type }
-    );
-
-    const url = URL.createObjectURL(blob);
-
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = filename;
-
-    link.click();
-
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-$("saveProject").onclick = () => {
-    updateCurrentFrame();
-
-    const project = {
-        app: "YALDA PIXEL STUDIO",
-        version: 2,
-        width: canvas.width,
-        height: canvas.height,
-        background: backgroundColor,
-        selected: selected,
-        current: canvas.toDataURL(),
-        frames: frames.map(frame => frame.toDataURL())
-    };
-
-    downloadFile(
-        "yalda-project.json",
-        JSON.stringify(project, null, 2),
-        "application/json"
-    );
-
-    status("پروژه ذخیره شد");
-};
-
-
-// -------------------------
-// Project import
-// -------------------------
-
-$("openProject").onclick = () => {
-    $("projectFile").click();
-};
-
-$("projectFile").onchange = event => {
-    const file = event.target.files[0];
-
-    if (!file) return;
-
-    const reader = new FileReader();
-
-    reader.onload = () => {
-        try {
-            const project = JSON.parse(reader.result);
-
-            if (!Array.isArray(project.frames) ||
-                project.frames.length === 0) {
-                throw new Error("Invalid project");
-            }
-
-            stopAnimation();
-
-            backgroundColor = project.background || "#000000";
-            $("background").value = backgroundColor;
-
-            frames = [];
-
-            let loaded = 0;
-
-            project.frames.forEach((data, index) => {
-                const img = new Image();
-
-                img.onload = () => {
-                    const frame = document.createElement("canvas");
-
-                    frame.width = img.width;
-                    frame.height = img.height;
-
-                    frame.getContext("2d").drawImage(img, 0, 0);
-
-                    frames[index] = frame;
-                    loaded++;
-
-                    if (loaded === project.frames.length) {
-                        selected = Math.min(
-                            project.selected || 0,
-                            frames.length - 1
-                        );
-
-                        selectFrame(selected);
-
-                        status("پروژه باز شد");
-                    }
-                };
-
-                img.onerror = () => {
-                    status("خطا در خواندن فریم پروژه");
-                };
-
-                img.src = data;
-            });
-        }
-
-        catch {
-            alert("فایل پروژه معتبر نیست.");
-        }
-    };
-
-    reader.readAsText(file);
-
-    event.target.value = "";
-};
-
-
-// -------------------------
-// Pixel data export
-// -------------------------
-
-$("exportData").onclick = () => {
-    updateCurrentFrame();
-
-    const image = ctx.getImageData(
-        0, 0, canvas.width, canvas.height
-    );
-
-    const mode = $("pixelMode").value;
-
-    const pixels = [];
-
-    for (let y = 0; y < canvas.height; y++) {
-        const row = [];
-
-        for (let x = 0; x < canvas.width; x++) {
-            const i = (y * canvas.width + x) * 4;
-
-            const r = image.data[i];
-            const g = image.data[i + 1];
-            const b = image.data[i + 2];
-
-            const gray = Math.round(
-                0.299 * r + 0.587 * g + 0.114 * b
-            );
-
-            if (mode === "mono") {
-                row.push(gray < 128 ? 1 : 0);
-            }
-
-            else if (mode === "gray") {
-                row.push(gray);
-            }
-
-            else {
-                row.push([r, g, b]);
-            }
-        }
-
-        pixels.push(row);
+async function sendToPico() {
+    if (!serialWriter) {
+        alert("ابتدا برد را متصل کنید.");
+        return;
     }
 
-    const output = {
-        app: "YALDA PIXEL STUDIO",
-        format: "YALDA_PIXEL_DATA_V2",
-        width: canvas.width,
-        height: canvas.height,
-        mode: mode,
-        pixels: pixels
-    };
+    try {
+        const image = ctx.getImageData(0, 0, width, height);
+        const data = image.data;
 
-    downloadFile(
-        "yalda-pixel-data.json",
-        JSON.stringify(output),
-        "application/json"
-    );
+        const bytesPerRow = Math.ceil(width / 8);
+        const bitmap = new Uint8Array(bytesPerRow * height);
 
-    status("داده پیکسلی صادر شد");
-};
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const index = (y * width + x) * 4;
 
+                const gray =
+                    data[index] * 0.299 +
+                    data[index + 1] * 0.587 +
+                    data[index + 2] * 0.114;
 
-// -------------------------
-// LCD text tools
-// -------------------------
+                if (gray >= 128) {
+                    const byteIndex =
+                        y * bytesPerRow + Math.floor(x / 8);
 
-function updateLCDText() {
-    const size = $("lcdSize").value;
-    const rows = size === "16x2" ? 2 : 4;
-    const columns = size === "16x2" ? 16 : 20;
-
-    const values = [
-        $("lcdLine1").value,
-        $("lcdLine2").value,
-        $("lcdLine3").value,
-        $("lcdLine4").value
-    ];
-
-    let output = "";
-
-    for (let i = 0; i < rows; i++) {
-        output += values[i].slice(0, columns);
-
-        if (i < rows - 1) {
-            output += "\n";
+                    bitmap[byteIndex] |= 1 << (7 - (x % 8));
+                }
+            }
         }
-    }
 
-    $("lcdTextPreview").textContent = output;
+        const header = new TextEncoder().encode(
+            `YPX1,${width},${height},${bytesPerRow}\n`
+        );
+
+        await serialWriter.write(header);
+        await serialWriter.write(bitmap);
+        await serialWriter.write(new Uint8Array([10]));
+
+        setStatus("اطلاعات تصویر ارسال شد");
+    } catch (error) {
+        console.error(error);
+        alert("ارسال اطلاعات ناموفق بود: " + error.message);
+    }
 }
 
-[
-    "lcdSize",
-    "lcdLine1",
-    "lcdLine2",
-    "lcdLine3",
-    "lcdLine4"
-].forEach(id => {
-    $(id).addEventListener("input", updateLCDText);
+async function disconnectPico() {
+    try {
+        if (serialWriter) {
+            serialWriter.releaseLock();
+            serialWriter = null;
+        }
+
+        if (serialPort) {
+            await serialPort.close();
+            serialPort = null;
+        }
+    } catch (error) {
+        console.error(error);
+    }
+
+    $("picoStatus").classList.remove("connected");
+    $("picoStatus").innerHTML =
+        '<span class="dot"></span> Pico متصل نیست';
+
+    $("connectPico").disabled = false;
+    $("sendPico").disabled = true;
+    $("disconnectPico").disabled = true;
+
+    setStatus("اتصال قطع شد");
+}
+
+$("connectPico").addEventListener("click", connectPico);
+$("sendPico").addEventListener("click", sendToPico);
+$("disconnectPico").addEventListener("click", disconnectPico);
+
+window.addEventListener("beforeunload", () => {
+    stopAnimation();
+
+    if (serialWriter) {
+        serialWriter.releaseLock();
+    }
 });
 
-$("exportLCD").onclick = () => {
-    const size = $("lcdSize").value;
-
-    const columns = size === "16x2" ? 16 : 20;
-    const rows = size === "16x2" ? 2 : 4;
-
-    const lines = [
-        $("lcdLine1").value,
-        $("lcdLine2").value,
-        $("lcdLine3").value,
-        $("lcdLine4").value
-    ].slice(0, rows).map(line => line.slice(0, columns));
-
-    const output = {
-        app: "YALDA PIXEL STUDIO",
-        format: "YALDA_I2C_LCD_TEXT",
-        columns: columns,
-        rows: rows,
-        lines: lines
-    };
-
-    downloadFile(
-        "yalda-lcd-text.json",
-        JSON.stringify(output, null, 2),
-        "application/json"
-    );
-
-    status("متن LCD صادر شد");
-};
-
-
-// -------------------------
-// Initialization
-// -------------------------
-
 function initialize() {
-    backgroundColor = "#000000";
+    canvas.width = width;
+    canvas.height = height;
 
-    $("background").value = backgroundColor;
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
 
-    fillBackground();
+    saveHistory();
+    updatePreview();
+    renderProjects();
+    renderFrames();
 
-    history = [];
-    future = [];
+    $("canvasWidth").value = width;
+    $("canvasHeight").value = height;
 
-    commit();
-
-    frames = [saveFrame()];
-    selected = 0;
-
-    updateLCDText();
-    renderAll();
-
-    status("YALDA PIXEL STUDIO آماده است");
+    setStatus("آماده طراحی");
 }
 
 initialize();

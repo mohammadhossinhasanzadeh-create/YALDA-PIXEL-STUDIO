@@ -1,13 +1,12 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#100719">
-<title>YALDA PIXEL STUDIO</title>
-<link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#160b20">
+    <title>YALDA PIXEL STUDIO 🍉</title>
+    <link rel="stylesheet" href="style.css">
 </head>
-
 <body>
 
 <header class="topbar">
@@ -15,220 +14,205 @@
         <div class="logo">🍉</div>
         <div>
             <h1>YALDA PIXEL STUDIO</h1>
-            <p>Pixel Design Studio • Raspberry Pi Pico</p>
+            <small>Pixel Design Workspace</small>
         </div>
     </div>
 
-    <div class="header-buttons">
-        <button id="undo">↶ برگشت</button>
-        <button id="redo">↷ تکرار</button>
+    <div class="top-actions">
+        <button id="undo" title="بازگشت">↶</button>
+        <button id="redo" title="جلو">↷</button>
         <button id="saveProject" class="primary">ذخیره پروژه</button>
+        <button id="openProject">بازکردن پروژه</button>
+        <input type="file" id="projectFile" accept=".json" hidden>
     </div>
 </header>
 
-<main class="layout">
+<main class="app">
 
-<aside class="panel">
+    <aside class="sidebar">
 
-    <h2>🖌️ ابزار طراحی</h2>
-
-    <div class="tools" id="tools">
-        <button data-tool="pen" class="active">✏️ قلم</button>
-        <button data-tool="eraser">🧽 پاک‌کن</button>
-        <button data-tool="line">📏 خط</button>
-        <button data-tool="rect">▭ مستطیل</button>
-        <button data-tool="ellipse">⭕ دایره</button>
-        <button data-tool="triangle">🔺 مثلث</button>
-        <button data-tool="fill">🪣 سطل رنگ</button>
-        <button data-tool="picker">💧 قطره‌چکان</button>
-        <button data-tool="text">🔤 متن</button>
-    </div>
-
-    <hr>
-
-    <label>رنگ قلم</label>
-    <input type="color" id="color" value="#ffffff">
-
-    <label>ضخامت قلم: <b id="sizeValue">2</b></label>
-    <input type="range" id="size" min="1" max="20" value="2">
-
-    <label>رنگ پس‌زمینه</label>
-    <input type="color" id="background" value="#000000">
-    <button id="applyBg" class="wide">اعمال پس‌زمینه</button>
-
-    <hr>
-
-    <h3>رزولوشن بوم</h3>
-
-    <div class="row">
-        <input id="width" type="number" value="128" min="8" max="512">
-        <input id="height" type="number" value="64" min="8" max="512">
-    </div>
-
-    <button id="resize" class="wide">تغییر اندازه</button>
-
-    <label class="check">
-        <input type="checkbox" id="grid">
-        نمایش شبکه
-    </label>
-
-    <button id="clear" class="danger wide">پاک‌کردن بوم</button>
-
-</aside>
-
-<section class="workspace">
-
-    <div class="workspace-title">
-        <div>
-            <h2>فضای طراحی</h2>
-            <span id="resolution">128 × 64</span>
-        </div>
-
-        <div class="row">
-            <button id="exportPNG">خروجی PNG</button>
-        </div>
-    </div>
-
-    <div class="canvas-area" id="canvasArea">
-        <canvas id="art" width="128" height="64"></canvas>
-    </div>
-
-    <div class="panel animation-panel">
-
-        <div class="section-title">
-            <h2>🎞️ استودیوی انیمیشن</h2>
-            <div class="row">
-                <button id="addFrame" class="primary">+ ثبت فریم</button>
-                <button id="play">▶ پخش</button>
-                <button id="stop">■ توقف</button>
+        <section class="panel">
+            <h3>📚 کتابخانه پروژه‌ها</h3>
+            <div id="projectsList" class="empty">
+                هنوز پروژه‌ای ذخیره نشده است.
             </div>
+        </section>
+
+        <section class="panel">
+            <h3>🎞️ انیمیشن GIF</h3>
+
+            <div class="row">
+                <button id="addFrame">+ فریم</button>
+                <button id="playAnimation">▶ پخش</button>
+                <button id="stopAnimation">■ توقف</button>
+            </div>
+
+            <label>سرعت انیمیشن (FPS)</label>
+            <input id="fps" type="number" min="1" max="30" value="5">
+
+            <div id="framesList" class="frames"></div>
+            <p class="muted" id="frameStatus">هنوز فریمی ثبت نشده است.</p>
+        </section>
+
+        <section class="panel">
+            <h3>🔌 اتصال سخت‌افزار</h3>
+
+            <div id="picoStatus" class="connection-status">
+                <span class="dot"></span>
+                Pico متصل نیست
+            </div>
+
+            <button id="connectPico" class="primary full">
+                اتصال به Raspberry Pi Pico
+            </button>
+
+            <button id="sendPico" class="full" disabled>
+                📤 ارسال طرح به برد
+            </button>
+
+            <button id="disconnectPico" class="full" disabled>
+                قطع اتصال
+            </button>
+
+            <p class="muted">
+                ارتباط USB Serial با سرعت 115200
+            </p>
+        </section>
+
+    </aside>
+
+    <section class="workspace">
+
+        <div class="workspace-header">
+            <div>
+                <h2>محیط طراحی</h2>
+                <small>Yalda Drawing Workspace</small>
+            </div>
+
+            <span id="resolutionText" class="resolution">
+                128 × 64 Preview
+            </span>
         </div>
 
-        <div id="frames" class="frames"></div>
-
-        <div class="row">
-            <label>سرعت انیمیشن FPS</label>
-            <input id="fps" type="number" value="6" min="1" max="30">
-            <button id="deleteFrame" class="danger">حذف فریم</button>
+        <div class="canvas-container">
+            <canvas id="canvas" width="128" height="64"></canvas>
         </div>
 
-        <p id="status" class="status">آماده طراحی</p>
-
-    </div>
-
-    <div class="panel">
-        <h2>🖼️ پیش‌نمایش نمایشگر</h2>
-
-        <div class="lcd-preview">
-            <canvas id="preview" width="128" height="64"></canvas>
+        <div class="canvas-info">
+            <span id="coordinates">X: 0 | Y: 0</span>
+            <span id="status">وضعیت: آماده طراحی</span>
         </div>
 
-        <div class="row">
-            <label>حالت تصویر</label>
+        <section class="preview-section">
+            <h3>پیش‌نمایش نمایشگر</h3>
 
-            <select id="pixelMode">
-                <option value="color">رنگی</option>
-                <option value="mono">سیاه و سفید</option>
-                <option value="gray">خاکستری</option>
-            </select>
+            <div class="lcd-frame">
+                <canvas id="preview" width="128" height="64"></canvas>
+            </div>
 
-            <button id="applyMode">اعمال حالت</button>
-        </div>
-    </div>
+            <small>پیش‌نمایش با اندازه واقعی پیکسل‌های بوم</small>
+        </section>
 
-</section>
+    </section>
 
-<aside class="panel">
+    <aside class="rightbar">
 
-    <h2>📂 فایل‌ها</h2>
+        <section class="panel">
+            <h3>🖌️ ابزار طراحی</h3>
 
-    <button id="openImage" class="wide">🖼️ واردکردن عکس</button>
-    <input type="file" id="imageFile" accept="image/*" hidden>
+            <div class="tools" id="tools">
+                <button class="tool active" data-tool="pen">✏️ قلم</button>
+                <button class="tool" data-tool="eraser">🧽 پاک‌کن</button>
+                <button class="tool" data-tool="line">📏 خط</button>
+                <button class="tool" data-tool="rect">▭ مستطیل</button>
+                <button class="tool" data-tool="ellipse">◯ دایره</button>
+                <button class="tool" data-tool="triangle">△ مثلث</button>
+                <button class="tool" data-tool="fill">🪣 سطل رنگ</button>
+                <button class="tool" data-tool="picker">💧 قطره‌چکان</button>
+                <button class="tool" data-tool="text">T متن</button>
+            </div>
+        </section>
 
-    <button id="openVideo" class="wide">🎬 واردکردن ویدیو</button>
-    <input type="file" id="videoFile" accept="video/*" hidden>
+        <section class="panel">
+            <h3>تنظیمات قلم</h3>
 
-    <video id="video" controls hidden></video>
+            <label>
+                اندازه قلم:
+                <b id="sizeValue">2</b>
+            </label>
 
-    <button id="capture" class="wide">📸 گرفتن فریم ویدیو</button>
+            <input type="range" id="brushSize" min="1" max="20" value="2">
 
-    <button id="addText" class="wide">🔤 افزودن متن</button>
+            <label>رنگ قلم</label>
+            <input type="color" id="brushColor" value="#ffffff">
 
-    <button id="openProject" class="wide">📁 بازکردن پروژه</button>
-    <input type="file" id="projectFile" accept=".json" hidden>
+            <label>رنگ پس‌زمینه</label>
+            <input type="color" id="backgroundColor" value="#000000">
 
-    <hr>
+            <button id="applyBackground" class="full">
+                اعمال پس‌زمینه
+            </button>
+        </section>
 
-    <h2>🖥️ خروجی پیکسلی</h2>
+        <section class="panel">
+            <h3>📐 اندازه بوم</h3>
 
-    <p class="muted">
-        تبدیل تصویر به داده قابل پردازش برای میکروکنترلر
-    </p>
+            <div class="row">
+                <input type="number" id="canvasWidth" value="128" min="8" max="512">
+                <input type="number" id="canvasHeight" value="64" min="8" max="512">
+            </div>
 
-    <button id="exportData" class="wide primary">
-        دریافت داده پیکسلی
-    </button>
+            <button id="resizeCanvas" class="full">
+                تغییر اندازه
+            </button>
 
-    <hr>
+            <button id="toggleGrid" class="full">
+                نمایش / مخفی‌کردن شبکه
+            </button>
+        </section>
 
-    <h2>📝 متن نمایشگر LCD</h2>
+        <section class="panel">
+            <h3>🖼️ تصاویر</h3>
 
-    <label>نوع نمایشگر کاراکتری</label>
+            <label class="upload-btn">
+                🖼️ انتخاب تصویر
+                <input type="file" id="imageFile" accept="image/*">
+            </label>
 
-    <select id="lcdSize">
-        <option value="16x2">16 × 2</option>
-        <option value="20x4">20 × 4</option>
-    </select>
+            <label class="upload-btn">
+                🎞️ انتخاب GIF
+                <input type="file" id="gifFile" accept="image/gif">
+            </label>
 
-    <label>متن سطر اول</label>
-    <input id="lcdLine1" maxlength="20" value="YALDA PIXEL">
+            <button id="grayscale" class="full">
+                ⚫ سیاه و سفید کردن
+            </button>
+        </section>
 
-    <label>متن سطر دوم</label>
-    <input id="lcdLine2" maxlength="20" value="HELLO PICO">
+        <section class="panel">
+            <h3>عملیات</h3>
 
-    <label>متن سطر سوم</label>
-    <input id="lcdLine3" maxlength="20">
+            <button id="clearCanvas" class="danger full">
+                🗑️ پاک کردن صفحه
+            </button>
 
-    <label>متن سطر چهارم</label>
-    <input id="lcdLine4" maxlength="20">
+            <button id="exportPNG" class="full">
+                📥 خروجی PNG
+            </button>
 
-    <div id="lcdTextPreview" class="lcd-text">
-        YALDA PIXEL
-        <br>
-        HELLO PICO
-    </div>
+            <button id="exportJSON" class="full">
+                خروجی اطلاعات پیکسل‌ها
+            </button>
+        </section>
 
-    <button id="exportLCD" class="wide">
-        خروجی متن LCD
-    </button>
-
-    <hr>
-
-    <h2>🔌 Raspberry Pi Pico</h2>
-
-    <div class="pico-card">
-        <div class="pico-icon">🔌</div>
-        <strong>Raspberry Pi Pico</strong>
-        <span>USB / I2C</span>
-        <p class="muted">
-            ارتباط نمایشگر از طریق رابط I2C انجام می‌شود.
-        </p>
-    </div>
-
-    <p class="muted">
-        خروجی‌های این بخش فایل داده هستند؛ اتصال فیزیکی USB و ارسال مستقیم هنوز فعال نیست.
-    </p>
-
-</aside>
+    </aside>
 
 </main>
 
 <footer>
-    🍉 YALDA PIXEL STUDIO
-    <span>Pixel Art • Animation • LCD Tools</span>
+    🍉 YALDA PIXEL STUDIO — Made for Yalda 2026
 </footer>
 
 <script src="script.js"></script>
-
 </body>
 </html>
